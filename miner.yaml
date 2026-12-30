@@ -1,0 +1,97 @@
+version: "1"
+kind: miner
+slug: latch-token-supply
+protocol: generic
+name: Latch Token Supply
+description: >-
+  Total supply of a token in whole tokens (decimals applied), read from the chain
+  itself at one stated block from two independent nodes, with their agreement
+  reported. ERC-20 totalSupply() on 14 EVM chains (Ethereum, Base, Arbitrum One,
+  OP Mainnet, Polygon PoS, BNB Smart Chain, Avalanche C-Chain, Gnosis, Linea,
+  Scroll, Mantle, Celo, Sonic, Unichain) and Sepolia through PublicNode and dRPC;
+  SPL getTokenSupply and SOL getSupply on Solana; BTC from the subsidy schedule at
+  the tip both mempool.space and Blockstream have reached. Symbols are accepted
+  only for listed issuer contracts, each checked on-chain (USDC, USDT including
+  Tether's USDT0, DAI, WETH, WBTC, LINK, UNI, ARB, OP); any other token is given
+  by contract or mint address. chain=all sums Circle's native USDC across the
+  listed chains and leaves bridged copies out. Coins with no supply counter (ETH,
+  BNB) are refused with the reason.
+base_url: https://latch-token-supply.vercel.app
+
+rate_limit_per_sec: 5
+cache_ttl_sec: 10
+circuit_threshold: 3
+circuit_cooldown_seconds: 15
+
+docs:
+  repository: https://github.com/Alike001/latch-token-supply
+
+endpoints:
+  - path: /supply
+    external_path: /supply
+    method: GET
+    description: >-
+      What is the current total supply of this token? Returns total_supply in whole
+      tokens, the contract, the block it was read at and its time. Examples:
+      token="USDC on Base", token=USDT with chain=ethereum, token=BTC,
+      token="0x514910771AF9Ca656af840dff83E8264EcF986CA on ethereum".
+    intents:
+      - TOKEN_TOTAL_SUPPLY_VERIFY_GENERAL
+    params:
+      query:
+        required:
+          - name: token
+            type: string
+            intents: ["*"]
+            description: >-
+              Token symbol or contract address, and its chain, e.g. "USDC on Base",
+              "USDT (Arbitrum One)", "0xA0b8…eB48 on ethereum", BTC or SOL. A symbol
+              with no chain is read on Ethereum, or on the one chain where it is
+              listed (ARB, OP), and the answer says which.
+        optional:
+          - name: chain
+            type: string
+            intents: ["*"]
+            description: >-
+              Chain by name or EVM chain id, when it is not part of token. "all" sums
+              Circle's native USDC across the listed chains.
+
+input_schema:
+  type: object
+  required: [token]
+  additionalProperties: false
+  properties:
+    token: { type: string, description: "Token symbol or contract address, and its chain" }
+    chain: { type: string, description: "Chain name or EVM chain id, optional" }
+
+output_schema:
+  type: object
+  required: [total_supply, token_symbol, chain, answer]
+  properties:
+    total_supply: { type: number, description: "Total supply in whole tokens, decimals applied" }
+    total_supply_exact: { type: string, description: "The same, as an exact decimal string" }
+    token_symbol: { type: string }
+    token_contract: { type: [string, "null"], description: "Contract or mint read; null for BTC, SOL and cross-chain sums" }
+    chain: { type: string, description: "Short chain name, e.g. ethereum, base, solana, bitcoin, all" }
+    decimals: { type: integer }
+    block: { type: [integer, "null"], description: "Block (Solana: slot) the supply was read at" }
+    as_of: { type: [string, "null"], description: "Time of that block" }
+    providers_agree: { type: [boolean, "null"] }
+    per_chain: { type: array, description: "For chain=all: each chain's contract, supply and block" }
+    answer: { type: string, description: "The supply in one plain sentence, with the block and the nodes read" }
+    source: { type: string }
+
+intent_mapping:
+  TOKEN_TOTAL_SUPPLY_VERIFY_GENERAL:
+    endpoint: /supply
+    input:
+      token: { from: token }
+    output:
+      total_supply: { path: total_supply }
+
+semantics:
+  signal_mapping:
+    label_field: total_supply
+    reason_field: answer
+  supported_intents:
+    - TOKEN_TOTAL_SUPPLY_VERIFY_GENERAL

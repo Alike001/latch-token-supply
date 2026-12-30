@@ -1,0 +1,23 @@
+{
+  "name": "latch-token-supply",
+  "version": "1.0.0",
+  "description": "Telegraph Miner: total supply of a token read from its contract at one stated block from two independent nodes (TOKEN_TOTAL_SUPPLY_VERIFY_GENERAL)",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "serve": "tsx scripts/serve.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@noble/hashes": "^2.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

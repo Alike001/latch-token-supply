@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/", "destination": "/api" },
+    { "source": "/supply", "destination": "/api" },
+    { "source": "/health", "destination": "/api" }
+  ],
+  "functions": { "api/index.ts": { "maxDuration": 25 } }
+}
