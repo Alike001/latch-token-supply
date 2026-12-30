@@ -10,10 +10,11 @@ description: >-
   OP Mainnet, Polygon PoS, BNB Smart Chain, Avalanche C-Chain, Gnosis, Linea,
   Scroll, Mantle, Celo, Sonic, Unichain) and Sepolia through PublicNode and dRPC;
   SPL getTokenSupply and SOL getSupply on Solana; BTC from the subsidy schedule at
-  the tip both mempool.space and Blockstream have reached. Symbols are accepted
-  only for listed issuer contracts, each checked on-chain (USDC, USDT including
-  Tether's USDT0, DAI, WETH, WBTC, LINK, UNI, ARB, OP); any other token is given
-  by contract or mint address. chain=all sums Circle's native USDC across the
+  the tip both mempool.space and Blockstream have reached. Symbols map to a
+  curated list of issuer contracts checked on-chain (USDC, USDT including
+  Tether's USDT0, DAI, WETH, WBTC, LINK, UNI, ARB, OP), then to the Uniswap Labs
+  default token list, where the contract's own symbol() must match; any token
+  can also be given by contract or mint address. chain=all sums Circle's native USDC across the
   listed chains and leaves bridged copies out. Coins with no supply counter (ETH,
   BNB) are refused with the reason.
 base_url: https://latch-token-supply.vercel.app

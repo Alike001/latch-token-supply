@@ -2,7 +2,7 @@
 
 A [Telegraph](https://anjoman.ai) Miner for `TOKEN_TOTAL_SUPPLY_VERIFY_GENERAL`: the total supply of a token in whole tokens, **read from the chain itself at one stated block from two independent nodes**, with their agreement reported.
 
-An agent that is about to accept a stablecoin, size a position, or check an issuer's claim needs the supply the chain records, not a figure copied from an aggregator. It also needs to know it read the right contract: many contracts call themselves "USDC". This Miner accepts a symbol only for issuer contracts that were each checked on-chain, and names the contract and block in every answer.
+An agent that is about to accept a stablecoin, size a position, or check an issuer's claim needs the supply the chain records, not a figure copied from an aggregator. It also needs to know it read the right contract: many contracts call themselves "USDC". This Miner maps a symbol to a contract from a curated list checked on-chain, or from the Uniswap Labs default list with the contract's own symbol checked, and names the contract and block in every answer.
 
 - **Live:** https://latch-token-supply.vercel.app
 - **Hosting:** Vercel serverless (Node.js 22).
@@ -23,7 +23,7 @@ Symbols are accepted for the issuers' own deployments: USDC, USDT, DAI, WETH, WB
 - USDT on Arbitrum and Polygon is now Tether's USDT0, whose contract symbol is `USD₮0`. The answer gives both names.
 - Sepolia has two "USDC" contracts. Circle's is listed; Telegraph's test USDC is read by its address.
 
-Any other token is given by contract or mint address, and its symbol and decimals are read from the contract. `scripts/check-tokens.mts` checks the list again.
+Any other symbol is looked up in the [Uniswap Labs default token list](https://tokens.uniswap.org) for that chain (Ethereum when no chain is given), and the contract's own `symbol()` must match before its supply is given. A contract given by address beside a symbol ("LDO (0x5A98…) on ethereum") is checked the same way, so a look-alike is refused instead of reported. `scripts/check-tokens.mts` checks the curated list again.
 
 ## Across chains
 
@@ -46,7 +46,8 @@ curl -s "https://latch-token-supply.vercel.app/supply?token=WETH&detail=full" | 
 | Case | Response |
 |---|---|
 | No token | `400 token_required` |
-| Symbol not listed on that chain | `404 token_not_listed`: pass the contract address |
+| Symbol in neither list for that chain | `404 token_not_listed`: pass the contract address |
+| Contract's own symbol is not the one named | `422 symbol_mismatch` |
 | Address is not a token contract | `404 not_a_token` |
 | ETH, BNB or another chain's own coin | `422 native_coin_no_contract`: no on-chain supply counter to read |
 | Chain not covered (Tron, TON, …) | `422 chain_not_supported` |

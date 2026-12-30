@@ -13,8 +13,8 @@ export interface Request {
 }
 
 export type Target =
-  | { kind: "evm"; chain: EvmChain; contract: string; listed: Token | null; chainGiven: boolean }
-  | { kind: "spl"; chain: SolanaChain; mint: string; listed: Token | null; chainGiven: boolean }
+  | { kind: "evm"; chain: EvmChain; contract: string; listed: Token | null; chainGiven: boolean; expectSymbol?: string; fromList?: boolean }
+  | { kind: "spl"; chain: SolanaChain; mint: string; listed: Token | null; chainGiven: boolean; expectSymbol?: string; fromList?: boolean }
   | { kind: "sol"; chain: SolanaChain }
   | { kind: "btc"; chain: BitcoinChain }
   | { kind: "all-usdc" };
@@ -60,6 +60,14 @@ export function resolveTarget(request: Request): Target {
   if (!raw) throw new SupplyError(400, "token_required", "Pass token: a symbol or contract address and its chain, e.g. token=USDC on Base");
   let { token, chain: chainText } = splitTokenAndChain(raw);
   if (request.chain?.trim()) chainText = request.chain.trim();
+  // A contract given beside its symbol ("LDO (0x5A98…)"): read the contract, and check it carries that symbol.
+  let expectSymbol: string | undefined;
+  const parts = token.split(" ");
+  const address = parts.find((w) => EVM_ADDRESS.test(w)) ?? (parts.length > 1 ? parts.find((w) => SOLANA_ADDRESS.test(w) && /\d/.test(w)) : undefined);
+  if (address && parts.length > 1) {
+    expectSymbol = parts.filter((w) => w !== address).join(" ");
+    token = address;
+  }
   const symbol = token.toUpperCase();
 
   if (chainText && /^(all|all chains|every chain|everywhere|cross[- ]chain)$/i.test(chainText)) {
@@ -92,8 +100,8 @@ export function resolveTarget(request: Request): Target {
   if (chain.family === "solana") {
     if (symbol === "SOL" || symbol === "SOLANA" || symbol === "") return { kind: "sol", chain };
     const listed = chain.tokens.find((t) => t.symbol === symbol || t.address === token) ?? null;
-    if (listed) return { kind: "spl", chain, mint: listed.address, listed, chainGiven };
-    if (SOLANA_ADDRESS.test(token)) return { kind: "spl", chain, mint: token, listed: null, chainGiven };
+    if (listed) return { kind: "spl", chain, mint: listed.address, listed, chainGiven, expectSymbol };
+    if (SOLANA_ADDRESS.test(token)) return { kind: "spl", chain, mint: token, listed: null, chainGiven, expectSymbol };
     throw notListed(token, chain);
   }
   if (NATIVE_REFUSALS[symbol] && symbol === chain.native.toUpperCase()) throw new SupplyError(422, "native_coin_no_contract", NATIVE_REFUSALS[symbol]);
@@ -101,9 +109,65 @@ export function resolveTarget(request: Request): Target {
     throw new SupplyError(422, "native_coin_no_contract", `${chain.native} is ${chain.name}'s own coin and has no supply contract to read.`);
   }
   const listed = chain.tokens.find((t) => t.symbol === symbol || t.address.toLowerCase() === token.toLowerCase()) ?? null;
-  if (listed) return { kind: "evm", chain, contract: listed.address, listed, chainGiven };
-  if (EVM_ADDRESS.test(token)) return { kind: "evm", chain, contract: token, listed: null, chainGiven };
+  if (listed) return { kind: "evm", chain, contract: listed.address, listed, chainGiven, expectSymbol };
+  if (EVM_ADDRESS.test(token)) return { kind: "evm", chain, contract: token, listed: null, chainGiven, expectSymbol };
   throw notListed(token, chain);
+}
+
+// --- token-list fallback -----------------------------------------------------------------------------------------
+
+/** The Uniswap Labs default token list: where a symbol not in the checked list is looked up. Refreshed daily. */
+export const TOKEN_LIST_URL = "https://tokens.uniswap.org";
+const SOLANA_LIST_CHAIN_ID = 501000101; // the list's id for Solana
+
+export interface ListToken {
+  chainId: number;
+  address: string;
+  symbol: string;
+  decimals: number;
+}
+
+let listCache: { until: number; tokens: Promise<ListToken[]> } | null = null;
+
+export function loadTokenList(): Promise<ListToken[]> {
+  if (listCache && listCache.until > Date.now()) return listCache.tokens;
+  const tokens = getText(TOKEN_LIST_URL).then((t) => (JSON.parse(t) as { tokens: ListToken[] }).tokens);
+  listCache = { until: Date.now() + 24 * 3_600_000, tokens };
+  tokens.catch(() => (listCache = null));
+  return tokens;
+}
+
+const listChainId = (c: Chain) => (c.family === "evm" ? c.chainId : c.family === "solana" ? SOLANA_LIST_CHAIN_ID : -1);
+
+/** Find a symbol in the token list: on the chain asked, or with no chain on Ethereum, or on the one chain it is on. */
+export function pickFromList(tokens: ListToken[], symbol: string, chain: Chain | null): { chain: Chain; address: string } | null {
+  const same = tokens.filter((t) => t.symbol.toUpperCase() === symbol.toUpperCase());
+  const supported = CHAINS.filter((c) => c.key !== "sepolia" && listChainId(c) > 0);
+  let pick: { chain: Chain; hits: ListToken[] } | null = null;
+  if (chain) pick = { chain, hits: same.filter((t) => t.chainId === listChainId(chain)) };
+  else {
+    const byChain = supported.map((c) => ({ chain: c, hits: same.filter((t) => t.chainId === listChainId(c)) })).filter((x) => x.hits.length);
+    pick = byChain.find((x) => x.chain.key === "ethereum") ?? (byChain.length === 1 ? byChain[0] : null);
+  }
+  if (!pick || pick.hits.length !== 1) return null;
+  return { chain: pick.chain, address: pick.hits[0].address };
+}
+
+async function fromTokenList(request: Request, original: SupplyError): Promise<Target> {
+  const { token, chain: chainText } = splitTokenAndChain(request.token);
+  const named = request.chain?.trim() || chainText;
+  const chain = named ? findChain(named) : null;
+  let tokens: ListToken[];
+  try {
+    tokens = await loadTokenList();
+  } catch {
+    throw original;
+  }
+  const hit = pickFromList(tokens, token, chain);
+  if (!hit) throw original;
+  if (hit.chain.family === "evm") return { kind: "evm", chain: hit.chain, contract: hit.address, listed: null, chainGiven: Boolean(chain), expectSymbol: token, fromList: true };
+  if (hit.chain.family === "solana") return { kind: "spl", chain: hit.chain, mint: hit.address, listed: null, chainGiven: Boolean(chain), expectSymbol: token, fromList: true };
+  throw original;
 }
 
 function notListed(token: string, chain: Chain): SupplyError {
@@ -351,13 +415,32 @@ async function allUsdc(): Promise<Answer> {
 }
 
 export async function tokenSupply(request: Request): Promise<Answer> {
-  const target = resolveTarget(request);
+  let target: Target;
+  try {
+    target = resolveTarget(request);
+  } catch (error) {
+    if (!(error instanceof SupplyError) || error.code !== "token_not_listed") throw error;
+    target = await fromTokenList(request, error);
+  }
   if (target.kind === "all-usdc") return allUsdc();
   const read =
     target.kind === "evm" ? await evmRead(target.chain, target.contract) : target.kind === "spl" ? await solanaRead(target.chain, target.mint) : target.kind === "sol" ? await solanaRead(target.chain, null) : await bitcoinRead(target.chain);
 
   const listed = target.kind === "evm" || target.kind === "spl" ? target.listed : null;
-  const symbol = listed?.symbol ?? read.symbol;
+  const expect = target.kind === "evm" || target.kind === "spl" ? target.expectSymbol : undefined;
+  // A contract that does not carry the symbol asked for gets no figure: it may be a look-alike.
+  const names = [read.symbol, listed?.symbol].filter((x): x is string => Boolean(x)).map((x) => x.toUpperCase());
+  const checkable = read.chain.family === "evm" || listed;
+  if (expect && checkable && !names.includes(expect.toUpperCase())) {
+    throw new SupplyError(422, "symbol_mismatch", `${read.contract} on ${read.chain.name} is ${listed?.symbol ?? read.symbol}, not ${expect}, so its supply is not given as ${expect}'s`);
+  }
+  const fromList = (target.kind === "evm" || target.kind === "spl") && target.fromList;
+  const listNote = fromList
+    ? read.chain.family === "evm"
+      ? " The contract comes from the Uniswap Labs default token list, and its symbol() was checked on-chain."
+      : " The mint comes from the Uniswap Labs default token list."
+    : "";
+  const symbol = listed?.symbol ?? (expect && !EVM_ADDRESS.test(expect) ? (read.chain.family === "evm" ? read.symbol : expect.toUpperCase()) : read.symbol);
   const exact = formatUnits(read.raw, read.decimals);
   const agree = read.readings.length > 1 ? read.readings.every((r) => r.raw === read.readings[0].raw) : null;
   const providers = read.readings.map((r) => r.provider);
@@ -392,7 +475,7 @@ export async function tokenSupply(request: Request): Promise<Answer> {
     provider_errors: read.errors,
     answer:
       `Total supply of ${where}: ${pretty(exact)} at ${unit} ${read.block}${read.as_of ? ` (${read.as_of})` : ""}. ` +
-      `Read from ${providers.join(" and ")}; ${agreement}.${read.note ? ` ${read.note}.` : ""}${defaulted}`,
+      `Read from ${providers.join(" and ")}; ${agreement}.${read.note ? ` ${read.note}.` : ""}${listNote}${defaulted}`,
     source: `${read.chain.name} (${providers.join(", ")})`,
     read_at: new Date().toISOString(),
   };

@@ -10,8 +10,9 @@ export const ABOUT = {
     "Total supply of a token in whole tokens, read from the chain itself at one stated block from two independent nodes, " +
     "with their agreement reported: ERC-20 totalSupply() on 14 EVM chains and Sepolia (PublicNode and dRPC), SPL " +
     "getTokenSupply and SOL getSupply on Solana, and BTC from the subsidy schedule at the tip both mempool.space and " +
-    "Blockstream have reached. Symbols are accepted only for listed issuer contracts, each checked on-chain; any other " +
-    "token is given by contract or mint address. chain=all sums Circle's native USDC across the listed chains.",
+    "Blockstream have reached. Symbols map to a curated list of issuer contracts checked on-chain, then to the Uniswap Labs " +
+    "default token list with the contract's own symbol() checked; any token can be given by contract or mint address. " +
+    "chain=all sums Circle's native USDC across the listed chains.",
   endpoint: "GET /supply?token=<symbol or contract, and its chain>&chain=<optional>",
   chains: CHAINS.map((c) => ({ chain: c.key, name: c.name, tokens: c.tokens.map((t) => t.symbol) })),
   examples: ["/supply?token=USDC on Base", "/supply?token=USDT&chain=ethereum", "/supply?token=BTC", "/supply?token=USDC&chain=all"],
