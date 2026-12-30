@@ -193,14 +193,18 @@ async function evmRead(chain: EvmChain, contract: string): Promise<Read> {
   };
 }
 
+// PublicNode's free Solana tier refuses supply calls ("indexed requests"). Token supply is read from Solana Labs and
+// Tatum's public gateway; getSupply (SOL) is served keyless only by Solana Labs, and takes several seconds.
+export const SOLANA_SUPPLY_RPCS = { token: ["https://api.mainnet-beta.solana.com", "https://solana-mainnet.gateway.tatum.io"], sol: ["https://api.mainnet-beta.solana.com"] };
+
 async function solanaRead(chain: SolanaChain, mint: string | null): Promise<Read> {
   const results = await Promise.allSettled(
-    chain.rpcs.map(async (url) => {
+    (mint ? SOLANA_SUPPLY_RPCS.token : SOLANA_SUPPLY_RPCS.sol).map(async (url) => {
       if (mint) {
         const r = await rpc<{ context: { slot: number }; value: { amount: string; decimals: number } }>(url, "getTokenSupply", [mint, { commitment: "finalized" }]);
         return { url, slot: r.context.slot, raw: BigInt(r.value.amount), decimals: r.value.decimals };
       }
-      const r = await rpc<{ context: { slot: number }; value: { total: number } }>(url, "getSupply", [{ commitment: "finalized", excludeNonCirculatingAccountsList: true }]);
+      const r = await rpc<{ context: { slot: number }; value: { total: number } }>(url, "getSupply", [{ commitment: "finalized", excludeNonCirculatingAccountsList: true }], 11000);
       return { url, slot: r.context.slot, raw: BigInt(r.value.total), decimals: chain.nativeDecimals };
     }),
   );
@@ -341,7 +345,7 @@ async function allUsdc(): Promise<Answer> {
     answer:
       `${pretty(exact)} USDC issued by Circle across ${names.join(", ")}, each read from its own contract. ` +
       "Circle's native USDC on other chains (Stellar, Sui, Aptos, Noble and more) is not included, and bridged USDC is left out so nothing is counted twice.",
-    source: "Each chain's USDC contract via PublicNode and dRPC; Solana via PublicNode and Solana Labs",
+    source: "Each chain's USDC contract via PublicNode and dRPC; Solana via Solana Labs and Tatum",
     read_at: new Date().toISOString(),
   };
 }
@@ -365,7 +369,9 @@ export async function tokenSupply(request: Request): Promise<Answer> {
         ? read.chain.family === "solana"
           ? "they read at different finalized slots and differ; the first is reported"
           : "they differ; the first is reported"
-        : "the second provider did not answer";
+        : target.kind === "sol"
+          ? "one node: no other keyless Solana RPC serves getSupply"
+          : "the second provider did not answer";
   const contractNote = listed?.note ? ` (${listed.note})` : read.chain.family === "evm" && read.symbol !== symbol ? ` (contract symbol ${read.symbol})` : "";
   const defaulted = (target.kind === "evm" || target.kind === "spl") && !target.chainGiven ? ` No chain was given, so ${read.chain.name} was read; pass a chain for another.` : "";
   const where = read.contract ? `${symbol}${contractNote} on ${read.chain.name}, contract ${read.contract}` : `${symbol}`;

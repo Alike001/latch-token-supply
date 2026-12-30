@@ -12,8 +12,8 @@ An agent that is about to accept a stablecoin, size a position, or check an issu
 | Asset | How | Nodes |
 |---|---|---|
 | ERC-20 on 14 EVM chains and Sepolia | `totalSupply()` and `decimals()` at one block both nodes have | PublicNode and dRPC |
-| SPL tokens on Solana | `getTokenSupply`, finalized | PublicNode and Solana Labs |
-| SOL | `getSupply` total (includes staked and non-circulating SOL), finalized | PublicNode and Solana Labs |
+| SPL tokens on Solana | `getTokenSupply`, finalized | Solana Labs and Tatum's public gateway |
+| SOL | `getSupply` total (includes staked and non-circulating SOL), finalized | Solana Labs only: no other keyless node serves `getSupply` |
 | BTC | Issued by the subsidy schedule up to the tip height both indexers have reached | mempool.space and Blockstream |
 
 The EVM chains are Ethereum, Base, Arbitrum One, OP Mainnet, Polygon PoS, BNB Smart Chain, Avalanche C-Chain, Gnosis, Linea, Scroll, Mantle, Celo, Sonic and Unichain. Each node must report the expected chain id before it is used, and the block read is the lower of the two heads, one block back.

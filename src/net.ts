@@ -15,7 +15,7 @@ async function withRetry<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export function rpc<T>(url: string, method: string, params: unknown[]): Promise<T> {
+export function rpc<T>(url: string, method: string, params: unknown[], timeoutMs = 7000): Promise<T> {
   return withRetry(async () => {
     let response: Response;
     try {
@@ -23,7 +23,7 @@ export function rpc<T>(url: string, method: string, params: unknown[]): Promise<
         method: "POST",
         headers: { "content-type": "application/json", "user-agent": USER_AGENT },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-        signal: AbortSignal.timeout(7000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       throw new Error(`${new URL(url).host} ${method}: ${(error as Error).name}`);
