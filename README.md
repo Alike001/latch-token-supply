@@ -70,6 +70,16 @@ npm run serve     # http://localhost:3000/supply?token=USDC%20on%20Base
 
 `miner.yaml` is the Telegraph registration manifest.
 
+## On Telegraph
+
+- **Miner 7853** on the Telegraph network (Ethereum Sepolia testnet), floor price $0.01 test USDC.
+- Live endpoint: [https://latch-token-supply.vercel.app/supply](https://latch-token-supply.vercel.app/supply), hosted on Vercel.
+- Validation by Telegraph's own validator:
+  - `TOKEN_TOTAL_SUPPLY_VERIFY_GENERAL`: **Approved**, passed 3 of 4 graded questions; needed 3 (2026-12-30 15:43 UTC).
+  Check it yourself: `curl https://devnode.telegraphprotocol.com/api/miners/7853/validation`
+- Bought through Telegraph MCP: receipt `0xdf244e84…c3a59b`, recorded in [`evidence/part2-mcp/2026-12-31T05-35-36-818Z-miners-paid.json`](https://github.com/Alike001/latch/blob/main/evidence/part2-mcp/2026-12-31T05-35-36-818Z-miners-paid.json).
+- Part of [Latch](https://github.com/Alike001/latch), Telegraph Season II Part 2. The demo video and every Miner's results are in [`docs/PART2_SUBMISSION.md`](https://github.com/Alike001/latch/blob/main/docs/PART2_SUBMISSION.md).
+
 ## Licence
 
 MIT
